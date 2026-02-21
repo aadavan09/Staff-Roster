@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShiftSync — Staff Roster</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0f14;
+    --surface: #16181f;
+    --surface2: #1e2029;
+    --border: #2a2d3a;
+    --accent: #4f8ef7;
+    --accent2: #7c5cbf;
+    --green: #2ed573;
+    --red: #ff4757;
+    --amber: #ffa502;
+    --text: #e8eaf2;
+    --muted: #6b7080;
+    --card: #1a1d26;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Noise texture overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: .4;
+  }
+
+  /* ── Login Screen ── */
+  #loginScreen {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg);
+    z-index: 100;
+    transition: opacity .5s, transform .5s;
+  }
+  #loginScreen.hide { opacity: 0; transform: scale(1.04); pointer-events: none; }
+  .login-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 48px 44px;
+    width: 420px;
+    max-width: 95vw;
+    box-shadow: 0 40px 80px rgba(0,0,0,.5);
+    position: relative;
+    overflow: hidden;
+  }
+  .login-box::before {
+    content: '';
+    position: absolute; top: -60px; right: -60px;
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(79,142,247,.15) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .login-logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 2rem;
+    letter-spacing: -.5px;
+    margin-bottom: 6px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .login-sub { color: var(--muted); font-size: .85rem; margin-bottom: 36px; }
+  .tab-row {
+    display: flex; gap: 4px; background: var(--surface); border-radius: 10px; padding: 4px;
+    margin-bottom: 28px;
+  }
+  .tab-btn {
+    flex: 1; padding: 8px; border: none; background: transparent;
+    color: var(--muted); font-family: 'DM Sans'; font-size: .85rem; font-weight: 500;
+    border-radius: 7px; cursor: pointer; transition: all .2s;
+  }
+  .tab-btn.active { background: var(--accent); color: #fff; }
+  .field-label { font-size: .75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+  .field { margin-bottom: 16px; }
+  .input {
+    width: 100%; padding: 12px 14px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text); font-family: 'DM Sans'; font-size: .95rem;
+    transition: border-color .2s;
+    outline: none;
+  }
+  .input:focus { border-color: var(--accent); }
+  select.input option { background: var(--surface2); }
+  .btn-primary {
+    width: 100%; padding: 13px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; border-radius: 10px;
+    color: #fff; font-family: 'DM Sans'; font-size: .95rem; font-weight: 600;
+    cursor: pointer; margin-top: 8px; transition: opacity .2s, transform .2s;
+  }
+  .btn-primary:hover { opacity: .9; transform: translateY(-1px); }
+  .login-hint { text-align: center; margin-top: 20px; font-size: .8rem; color: var(--muted); }
+  .login-hint code { background: var(--surface2); padding: 2px 6px; border-radius: 4px; font-family: 'JetBrains Mono'; font-size: .75rem; }
+
+  /* ── App Layout ── */
+  #app { display: none; min-height: 100vh; }
+  #app.show { display: flex; flex-direction: column; }
+
+  /* ── Topbar ── */
+  .topbar {
+    height: 64px; display: flex; align-items: center;
+    padding: 0 28px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 50;
+    gap: 20px;
+  }
+  .topbar-logo { font-family: 'DM Serif Display', serif; font-size: 1.3rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    flex-shrink: 0;
+  }
+  .topbar-nav { display: flex; gap: 2px; flex: 1; overflow-x: auto; }
+  .nav-btn {
+    padding: 7px 14px; border: none; background: transparent;
+    color: var(--muted); font-family: 'DM Sans'; font-size: .85rem; font-weight: 500;
+    border-radius: 8px; cursor: pointer; white-space: nowrap; transition: all .2s;
+  }
+  .nav-btn.active { background: var(--surface2); color: var(--text); }
+  .nav-btn:hover:not(.active) { color: var(--text); }
+  .topbar-right { display: flex; align-items: center; gap: 12px; margin-left: auto; flex-shrink: 0; }
+  .badge-role {
+    font-size: .7rem; font-weight: 700; padding: 3px 8px; border-radius: 20px;
+    text-transform: uppercase; letter-spacing: .06em;
+  }
+  .badge-manager { background: rgba(124,92,191,.25); color: var(--accent2); }
+  .badge-staff { background: rgba(79,142,247,.2); color: var(--accent); }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: .8rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff; flex-shrink: 0;
+  }
+  .logout-btn {
+    padding: 6px 12px; border: 1px solid var(--border); background: transparent;
+    color: var(--muted); border-radius: 8px; cursor: pointer; font-family: 'DM Sans'; font-size: .8rem;
+    transition: all .2s;
+  }
+  .logout-btn:hover { border-color: var(--red); color: var(--red); }
+
+  /* ── Main Content ── */
+  .main { flex: 1; padding: 32px 28px; max-width: 1200px; margin: 0 auto; width: 100%; }
+  .page { display: none; animation: fadeUp .3s ease; }
+  .page.active { display: block; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+  .page-title { font-family: 'DM Serif Display', serif; font-size: 1.8rem; margin-bottom: 4px; }
+  .page-sub { color: var(--muted); font-size: .9rem; margin-bottom: 28px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px;
+  }
+  .card-title { font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; margin-bottom: 8px; }
+  .card-value { font-family: 'DM Serif Display', serif; font-size: 2rem; }
+  .card-sub { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  @media(max-width: 700px) { .grid2,.grid3,.grid4 { grid-template-columns: 1fr; } }
+  @media(max-width: 900px) { .grid3,.grid4 { grid-template-columns: 1fr 1fr; } }
+
+  /* ── Clock Widget ── */
+  .clock-card {
+    background: linear-gradient(135deg, rgba(79,142,247,.12), rgba(124,92,191,.12));
+    border: 1px solid rgba(79,142,247,.25);
+    border-radius: 20px; padding: 36px; text-align: center;
+    position: relative; overflow: hidden;
+  }
+  .clock-card::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at top, rgba(79,142,247,.08), transparent 60%);
+    pointer-events: none;
+  }
+  .clock-time { font-family: 'JetBrains Mono', monospace; font-size: 3.5rem; font-weight: 600; letter-spacing: -2px; }
+  .clock-date { color: var(--muted); font-size: .95rem; margin-top: 4px; margin-bottom: 32px; }
+  .clock-status {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: .85rem; font-weight: 600; padding: 8px 18px;
+    border-radius: 30px; margin-bottom: 24px;
+  }
+  .clock-status.out { background: rgba(107,112,128,.15); color: var(--muted); border: 1px solid var(--border); }
+  .clock-status.in { background: rgba(46,213,115,.12); color: var(--green); border: 1px solid rgba(46,213,115,.3); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.green { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+  .dot.grey { background: var(--muted); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+  .clock-btn {
+    padding: 14px 40px; border: none; border-radius: 12px;
+    font-family: 'DM Sans'; font-size: 1rem; font-weight: 700; cursor: pointer;
+    transition: all .2s; display: inline-block;
+  }
+  .clock-btn.in-btn { background: linear-gradient(135deg, var(--green), #26c760); color: #fff; }
+  .clock-btn.out-btn { background: linear-gradient(135deg, var(--red), #e84357); color: #fff; }
+  .clock-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    background: var(--surface2); padding: 12px 16px; text-align: left;
+    font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 13px 16px; font-size: .875rem; border-bottom: 1px solid rgba(42,45,58,.6);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+
+  /* ── Pill badges ── */
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: .72rem; font-weight: 600; padding: 3px 9px; border-radius: 20px;
+  }
+  .pill-green { background: rgba(46,213,115,.15); color: var(--green); }
+  .pill-red { background: rgba(255,71,87,.15); color: var(--red); }
+  .pill-amber { background: rgba(255,165,2,.15); color: var(--amber); }
+  .pill-blue { background: rgba(79,142,247,.15); color: var(--accent); }
+  .pill-muted { background: rgba(107,112,128,.15); color: var(--muted); }
+
+  /* ── Section header ── */
+  .sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .sec-title { font-weight: 700; font-size: 1rem; }
+
+  /* ── Buttons ── */
+  .btn {
+    padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer;
+    font-family: 'DM Sans'; font-size: .85rem; font-weight: 600; transition: all .2s;
+  }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-accent:hover { background: #3d7de8; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-green { background: var(--green); color: #0e0f14; }
+  .btn-red { background: var(--red); color: #fff; }
+  .btn-sm { padding: 5px 10px; font-size: .78rem; }
+
+  /* ── Hours history ── */
+  .timeline-item {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 14px 0; border-bottom: 1px solid var(--border);
+  }
+  .timeline-item:last-child { border-bottom: none; }
+  .tl-icon {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 1rem;
+  }
+  .tl-icon.green { background: rgba(46,213,115,.15); }
+  .tl-icon.red { background: rgba(255,71,87,.15); }
+  .tl-icon.blue { background: rgba(79,142,247,.15); }
+  .tl-label { font-weight: 600; font-size: .9rem; }
+  .tl-sub { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+  .tl-right { margin-left: auto; text-align: right; }
+  .tl-time { font-family: 'JetBrains Mono'; font-size: .85rem; }
+  .tl-dur { font-size: .75rem; color: var(--muted); }
+
+  /* ── Roster grid ── */
+  .roster-grid {
+    display: grid;
+    grid-template-columns: 160px repeat(7, 1fr);
+    gap: 2px; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--border);
+    font-size: .8rem;
+  }
+  .rg-head {
+    background: var(--surface2); padding: 10px 8px; font-weight: 600;
+    font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    text-align: center;
+  }
+  .rg-head:first-child { text-align: left; padding-left: 14px; }
+  .rg-name { background: var(--surface2); padding: 10px 14px; font-weight: 600; border-top: 1px solid var(--border); }
+  .rg-cell {
+    background: var(--card); padding: 8px 6px; text-align: center;
+    border-top: 1px solid var(--border); cursor: pointer; transition: background .15s;
+    min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .rg-cell:hover { background: var(--surface2); }
+  .rg-cell.off { background: var(--bg); }
+  .rg-shift { font-weight: 600; color: var(--accent); }
+  .rg-break { color: var(--muted); font-size: .7rem; }
+
+  /* ── Time off form ── */
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media(max-width: 600px) { .form-row { grid-template-columns: 1fr; } }
+  textarea.input { resize: vertical; min-height: 90px; }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7); backdrop-filter: blur(4px);
+    z-index: 200; display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity .25s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 32px; width: 480px; max-width: 95vw;
+    transform: scale(.95); transition: transform .25s;
+    max-height: 90vh; overflow-y: auto;
+  }
+  .modal-overlay.open .modal { transform: scale(1); }
+  .modal-title { font-family: 'DM Serif Display', serif; font-size: 1.4rem; margin-bottom: 20px; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
+
+  /* ── Toast ── */
+  .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 300; display: flex; flex-direction: column; gap: 10px; }
+  .toast {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 18px; font-size: .875rem; min-width: 260px;
+    display: flex; align-items: center; gap: 10px;
+    animation: slideIn .3s ease; box-shadow: 0 16px 40px rgba(0,0,0,.4);
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+  .toast.success { border-color: rgba(46,213,115,.4); }
+  .toast.error { border-color: rgba(255,71,87,.4); }
+
+  /* ── Empty state ── */
+  .empty { text-align: center; padding: 48px 24px; color: var(--muted); }
+  .empty-icon { font-size: 2.5rem; margin-bottom: 12px; }
+  .empty-title { font-weight: 600; margin-bottom: 6px; color: var(--text); }
+
+  /* ── Stats row ── */
+  .stat-number { font-family: 'DM Serif Display', serif; font-size: 2.2rem; }
+  .stat-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-top: 4px; }
+  .stat-change { font-size: .78rem; margin-top: 6px; }
+
+  /* Divider */
+  .divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+  .gap16 { gap: 16px; }
+  .mt16 { margin-top: 16px; }
+  .mt24 { margin-top: 24px; }
+  .mb16 { margin-bottom: 16px; }
+  .flex { display: flex; }
+  .items-center { align-items: center; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginScreen">
+  <div class="login-box">
+    <div class="login-logo">ShiftSync</div>
+    <div class="login-sub">Staff Roster & Attendance Management</div>
+
+    <div class="tab-row">
+      <button class="tab-btn active" onclick="switchLoginTab('staff')">Staff</button>
+      <button class="tab-btn" onclick="switchLoginTab('manager')">Manager</button>
+    </div>
+
+    <div id="staffLogin">
+      <div class="field">
+        <div class="field-label">Select Your Name</div>
+        <select class="input" id="staffSelect">
+          <option value="">— Choose your name —</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="field-label">PIN</div>
+        <input type="password" class="input" id="staffPin" placeholder="Enter your 4-digit PIN" maxlength="4">
+      </div>
+      <button class="btn-primary" onclick="loginStaff()">Sign In</button>
+    </div>
+
+    <div id="managerLogin" style="display:none">
+      <div class="field">
+        <div class="field-label">Manager Password</div>
+        <input type="password" class="input" id="managerPass" placeholder="Enter manager password">
+      </div>
+      <button class="btn-primary" onclick="loginManager()">Manager Sign In</button>
+    </div>
+
+    <div class="login-hint">
+      Default manager password: <code>admin123</code><br>
+      Staff PINs are set to <code>1234</code> by default
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="topbar">
+    <div class="topbar-logo">ShiftSync</div>
+    <nav class="topbar-nav" id="topNav"></nav>
+    <div class="topbar-right">
+      <span class="badge-role" id="roleTag"></span>
+      <div class="avatar" id="avatarEl"></div>
+      <button class="logout-btn" onclick="logout()">Sign out</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- STAFF: Dashboard -->
+    <div class="page" id="page-dashboard">
+      <div class="page-title">Good <span id="greetTime"></span>, <span id="greetName"></span> 👋</div>
+      <div class="page-sub" id="todayDate"></div>
+
+      <div class="grid4 mb16" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-title">This Week</div>
+          <div class="card-value" id="weekHours">0h</div>
+          <div class="card-sub">hours worked</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Today</div>
+          <div class="card-value" id="todayHours">—</div>
+          <div class="card-sub">hours today</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Status</div>
+          <div class="card-value" id="myStatusCard" style="font-size:1.2rem;margin-top:6px">—</div>
+          <div class="card-sub" id="clockedSince">—</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Time Off</div>
+          <div class="card-value" id="pendingLeave">0</div>
+          <div class="card-sub">pending requests</div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="clock-card">
+          <div class="clock-time" id="liveClock">00:00:00</div>
+          <div class="clock-date" id="liveDate"></div>
+          <div id="clockStatus" class="clock-status out"><span class="dot grey"></span> Clocked Out</div>
+          <button class="clock-btn in-btn" id="clockBtn" onclick="toggleClock()">Clock In</button>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div style="padding:20px 20px 12px">
+            <div class="sec-title">My Schedule This Week</div>
+          </div>
+          <div id="myScheduleList" style="padding:0 20px 12px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAFF: My Hours -->
+    <div class="page" id="page-myhours">
+      <div class="page-title">My Hours</div>
+      <div class="page-sub">Your attendance log and worked hours</div>
+
+      <div class="grid3 mb16" style="margin-bottom:20px">
+        <div class="card"><div class="card-title">This Week</div><div class="card-value" id="mhWeek">0h 0m</div></div>
+        <div class="card"><div class="card-title">This Month</div><div class="card-value" id="mhMonth">0h 0m</div></div>
+        <div class="card"><div class="card-title">All Time</div><div class="card-value" id="mhTotal">0h 0m</div></div>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden">
+        <div style="padding:20px 20px 0"><div class="sec-title">Attendance Log</div></div>
+        <div id="hoursLog" style="padding:0 20px 12px"></div>
+      </div>
+    </div>
+
+    <!-- STAFF: My Schedule -->
+    <div class="page" id="page-schedule">
+      <div class="page-title">My Schedule</div>
+      <div class="page-sub">Your upcoming roster for the week</div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <div id="scheduleTable"></div>
+      </div>
+    </div>
+
+    <!-- STAFF: Time Off -->
+    <div class="page" id="page-timeoff">
+      <div class="page-title">Time Off</div>
+      <div class="page-sub">Request and track your leave</div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="sec-title mb16" style="margin-bottom:16px">New Request</div>
+          <div class="form-row">
+            <div class="field">
+              <div class="field-label">From Date</div>
+              <input type="date" class="input" id="toFromDate">
+            </div>
+            <div class="field">
+              <div class="field-label">To Date</div>
+              <input type="date" class="input" id="toToDate">
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-label">Type</div>
+            <select class="input" id="toType">
+              <option>Annual Leave</option>
+              <option>Sick Leave</option>
+              <option>Personal Leave</option>
+              <option>Unpaid Leave</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-label">Reason (optional)</div>
+            <textarea class="input" id="toReason" placeholder="Add any notes for your manager..."></textarea>
+          </div>
+          <button class="btn btn-accent" onclick="submitTimeOff()" style="width:100%">Submit Request</button>
+        </div>
+
+        <div class="card" style="padding:0;overflow:hidden">
+          <div style="padding:20px 20px 8px"><div class="sec-title">My Requests</div></div>
+          <div id="myLeaveList" style="padding:0 8px 8px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MANAGER: Dashboard -->
+    <div class="page" id="page-mgr-dashboard">
+      <div class="page-title">Manager Dashboard</div>
+      <div class="page-sub" id="mgrDate"></div>
+
+      <div class="grid4" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-title">Clocked In Now</div>
+          <div class="stat-number" id="mgrClockedIn">0</div>
+          <div class="stat-label">staff active</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Total Staff</div>
+          <div class="stat-number" id="mgrTotalStaff">0</div>
+          <div class="stat-label">employees</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Pending Leave</div>
+          <div class="stat-number" id="mgrPendingLeave">0</div>
+          <div class="stat-label">requests</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Hrs This Week</div>
+          <div class="stat-number" id="mgrWeekHrs">0</div>
+          <div class="stat-label">total hours</div>
+        </div>
+      </div>
+
+      <div class="sec-head"><div class="sec-title">Live Attendance</div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Role</th><th>Status</th><th>Clocked In</th><th>Hours Today</th></tr></thead>
+          <tbody id="liveAttendance"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MANAGER: Attendance -->
+    <div class="page" id="page-mgr-attendance">
+      <div class="page-title">Attendance Records</div>
+      <div class="page-sub">View and manage all staff timesheets</div>
+
+      <div class="sec-head mb16" style="margin-bottom:12px">
+        <div class="flex items-center gap16" style="gap:10px">
+          <select class="input" id="attStaffFilter" style="width:200px" onchange="renderAttendance()">
+            <option value="">All Staff</option>
+          </select>
+          <input type="week" class="input" id="attWeekFilter" style="width:180px" onchange="renderAttendance()">
+        </div>
+        <button class="btn btn-ghost" onclick="exportCSV()">⬇ Export CSV</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Break</th><th>Hours</th><th>Actions</th></tr></thead>
+          <tbody id="attTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MANAGER: Roster -->
+    <div class="page" id="page-mgr-roster">
+      <div class="page-title">Roster Management</div>
+      <div class="page-sub">Build and manage weekly schedules</div>
+
+      <div class="sec-head mb16" style="margin-bottom:16px">
+        <input type="week" class="input" id="rosterWeek" style="width:200px" onchange="renderRoster()">
+        <button class="btn btn-accent" onclick="openAddStaffModal()">+ Add Employee</button>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden">
+        <div style="overflow-x:auto">
+          <div class="roster-grid" id="rosterGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MANAGER: Leave Requests -->
+    <div class="page" id="page-mgr-leave">
+      <div class="page-title">Leave Requests</div>
+      <div class="page-sub">Review and action time-off requests</div>
+
+      <div style="display:flex;gap:10px;margin-bottom:16px">
+        <button class="btn btn-ghost" id="leaveTabAll" onclick="filterLeave('all')">All</button>
+        <button class="btn btn-accent" id="leaveTabPending" onclick="filterLeave('pending')">Pending</button>
+        <button class="btn btn-ghost" id="leaveTabApproved" onclick="filterLeave('approved')">Approved</button>
+        <button class="btn btn-ghost" id="leaveTabDenied" onclick="filterLeave('denied')">Denied</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="leaveTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MANAGER: Staff Management -->
+    <div class="page" id="page-mgr-staff">
+      <div class="page-title">Staff Management</div>
+      <div class="page-sub">Manage your team members</div>
+      <div class="sec-head mb16" style="margin-bottom:16px">
+        <div></div>
+        <button class="btn btn-accent" onclick="openAddStaffModal()">+ Add Employee</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Role</th><th>PIN</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="staffTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODALS -->
+<div class="modal-overlay" id="shiftModal">
+  <div class="modal">
+    <div class="modal-title">Edit Shift</div>
+    <div id="shiftModalBody"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('shiftModal')">Cancel</button>
+      <button class="btn btn-accent" onclick="saveShift()">Save Shift</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="staffModal">
+  <div class="modal">
+    <div class="modal-title" id="staffModalTitle">Add Employee</div>
+    <div class="field"><div class="field-label">Full Name</div><input class="input" id="smName" placeholder="Employee full name"></div>
+    <div class="field"><div class="field-label">Role / Position</div><input class="input" id="smRole" placeholder="e.g. Cashier, Manager"></div>
+    <div class="field"><div class="field-label">PIN (4 digits)</div><input class="input" id="smPin" placeholder="1234" maxlength="4" type="password"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('staffModal')">Cancel</button>
+      <button class="btn btn-accent" onclick="saveStaff()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="editAttModal">
+  <div class="modal">
+    <div class="modal-title">Edit Timesheet Entry</div>
+    <div class="form-row">
+      <div class="field"><div class="field-label">Clock In</div><input type="time" class="input" id="eaClockIn"></div>
+      <div class="field"><div class="field-label">Clock Out</div><input type="time" class="input" id="eaClockOut"></div>
+    </div>
+    <div class="field"><div class="field-label">Break (minutes)</div><input type="number" class="input" id="eaBreak" placeholder="30" min="0"></div>
+    <input type="hidden" id="eaRecordId">
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('editAttModal')">Cancel</button>
+      <button class="btn btn-red btn-sm" onclick="deleteAttRecord()">Delete</button>
+      <button class="btn btn-accent" onclick="saveAttRecord()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// DATA STORE (localStorage)
+// ═══════════════════════════════════════════════════════════════════
+const KEYS = { STAFF:'ss_staff', ATT:'ss_attendance', LEAVE:'ss_leave', ROSTER:'ss_roster', SETTINGS:'ss_settings' };
+
+function load(k) { try { return JSON.parse(localStorage.getItem(k)) || null; } catch { return null; } }
+function save(k,v) { localStorage.setItem(k, JSON.stringify(v)); }
+
+function initData() {
+  if (!load(KEYS.STAFF)) {
+    save(KEYS.STAFF, [
+      { id:'s1', name:'Alice Johnson', role:'Store Manager', pin:'1234', active:true },
+      { id:'s2', name:'Bob Smith', role:'Cashier', pin:'1234', active:true },
+      { id:'s3', name:'Carol White', role:'Sales Associate', pin:'1234', active:true },
+      { id:'s4', name:'David Lee', role:'Warehouse Staff', pin:'1234', active:true },
+      { id:'s5', name:'Emma Davis', role:'Customer Service', pin:'1234', active:true },
+    ]);
+  }
+  if (!load(KEYS.ATT)) save(KEYS.ATT, []);
+  if (!load(KEYS.LEAVE)) save(KEYS.LEAVE, []);
+  if (!load(KEYS.ROSTER)) save(KEYS.ROSTER, {});
+  if (!load(KEYS.SETTINGS)) save(KEYS.SETTINGS, { managerPass:'admin123' });
+}
+
+function getStaff() { return load(KEYS.STAFF) || []; }
+function getAtt() { return load(KEYS.ATT) || []; }
+function getLeave() { return load(KEYS.LEAVE) || []; }
+function getRoster() { return load(KEYS.ROSTER) || {}; }
+function getSettings() { return load(KEYS.SETTINGS) || {}; }
+
+// ═══════════════════════════════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════════════════════════════
+let currentUser = null;
+
+function switchLoginTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0&&tab==='staff')||(i===1&&tab==='manager')));
+  document.getElementById('staffLogin').style.display = tab==='staff' ? '' : 'none';
+  document.getElementById('managerLogin').style.display = tab==='manager' ? '' : 'none';
+}
+
+function populateStaffSelect() {
+  const sel = document.getElementById('staffSelect');
+  sel.innerHTML = '<option value="">— Choose your name —</option>';
+  getStaff().filter(s=>s.active).forEach(s => {
+    const o = document.createElement('option'); o.value=s.id; o.textContent=s.name; sel.appendChild(o);
+  });
+}
+
+function loginStaff() {
+  const id = document.getElementById('staffSelect').value;
+  const pin = document.getElementById('staffPin').value;
+  if (!id) { toast('Please select your name','error'); return; }
+  const staff = getStaff().find(s=>s.id===id);
+  if (!staff || staff.pin !== pin) { toast('Incorrect PIN','error'); return; }
+  currentUser = { id:staff.id, name:staff.name, role:'staff', roleLabel:staff.role };
+  enterApp();
+}
+
+function loginManager() {
+  const pass = document.getElementById('managerPass').value;
+  const settings = getSettings();
+  if (pass !== settings.managerPass) { toast('Incorrect password','error'); return; }
+  currentUser = { id:'mgr', name:'Manager', role:'manager', roleLabel:'Manager' };
+  enterApp();
+}
+
+function enterApp() {
+  document.getElementById('loginScreen').classList.add('hide');
+  const app = document.getElementById('app');
+  app.classList.add('show');
+  setupNav();
+  startClock();
+  navigateTo(currentUser.role === 'manager' ? 'mgr-dashboard' : 'dashboard');
+}
+
+function logout() {
+  currentUser = null;
+  document.getElementById('loginScreen').classList.remove('hide');
+  document.getElementById('app').classList.remove('show');
+  document.getElementById('staffPin').value = '';
+  document.getElementById('managerPass').value = '';
+  populateStaffSelect();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════════════════
+const STAFF_PAGES = [
+  { id:'dashboard', label:'Dashboard' },
+  { id:'myhours', label:'My Hours' },
+  { id:'schedule', label:'My Schedule' },
+  { id:'timeoff', label:'Time Off' },
+];
+const MGR_PAGES = [
+  { id:'mgr-dashboard', label:'Dashboard' },
+  { id:'mgr-attendance', label:'Attendance' },
+  { id:'mgr-roster', label:'Roster' },
+  { id:'mgr-leave', label:'Leave Requests' },
+  { id:'mgr-staff', label:'Staff' },
+];
+
+function setupNav() {
+  const nav = document.getElementById('topNav');
+  nav.innerHTML = '';
+  const pages = currentUser.role==='manager' ? MGR_PAGES : STAFF_PAGES;
+  pages.forEach(p => {
+    const b = document.createElement('button');
+    b.className='nav-btn'; b.textContent=p.label; b.dataset.page=p.id;
+    b.onclick=()=>navigateTo(p.id);
+    nav.appendChild(b);
+  });
+  const tag = document.getElementById('roleTag');
+  tag.textContent = currentUser.role==='manager' ? 'Manager' : currentUser.roleLabel;
+  tag.className = 'badge-role ' + (currentUser.role==='manager' ? 'badge-manager' : 'badge-staff');
+  const av = document.getElementById('avatarEl');
+  av.textContent = currentUser.name.split(' ').map(n=>n[0]).join('').substring(0,2);
+}
+
+function navigateTo(pageId) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===pageId));
+  const pg = document.getElementById('page-'+pageId);
+  if (pg) pg.classList.add('active');
+  renderPage(pageId);
+}
+
+function renderPage(id) {
+  if (id==='dashboard') renderDashboard();
+  if (id==='myhours') renderMyHours();
+  if (id==='schedule') renderMySchedule();
+  if (id==='timeoff') renderTimeOff();
+  if (id==='mgr-dashboard') renderMgrDashboard();
+  if (id==='mgr-attendance') renderAttendance();
+  if (id==='mgr-roster') renderRoster();
+  if (id==='mgr-leave') renderLeave();
+  if (id==='mgr-staff') renderStaffTable();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// CLOCK
+// ═══════════════════════════════════════════════════════════════════
+function startClock() {
+  updateClock();
+  setInterval(updateClock, 1000);
+}
+
+function updateClock() {
+  const now = new Date();
+  const tEl = document.getElementById('liveClock');
+  const dEl = document.getElementById('liveDate');
+  const gEl = document.getElementById('greetTime');
+  const tdEl = document.getElementById('todayDate');
+  const mEl = document.getElementById('mgrDate');
+  if (tEl) tEl.textContent = now.toLocaleTimeString('en-AU');
+  if (dEl) dEl.textContent = now.toLocaleDateString('en-AU',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  if (gEl) {
+    const h = now.getHours();
+    gEl.textContent = h<12?'Morning':h<17?'Afternoon':'Evening';
+  }
+  const ds = now.toLocaleDateString('en-AU',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  if (tdEl) tdEl.textContent = ds;
+  if (mEl) mEl.textContent = ds;
+  updateClockStatus();
+}
+
+function updateClockStatus() {
+  if (!currentUser || currentUser.role==='manager') return;
+  const att = getAtt();
+  const today = todayStr();
+  const rec = att.find(a=>a.staffId===currentUser.id && a.date===today && !a.out);
+  const btn = document.getElementById('clockBtn');
+  const statusEl = document.getElementById('clockStatus');
+  const myStatus = document.getElementById('myStatusCard');
+  const clockedSince = document.getElementById('clockedSince');
+  if (rec) {
+    if (btn) { btn.textContent='Clock Out'; btn.className='clock-btn out-btn'; }
+    if (statusEl) statusEl.innerHTML='<span class="dot green"></span> Clocked In';
+    if (statusEl) statusEl.className='clock-status in';
+    if (myStatus) myStatus.innerHTML='<span class="pill pill-green">● Clocked In</span>';
+    if (clockedSince) clockedSince.textContent='Since '+rec.in;
+  } else {
+    if (btn) { btn.textContent='Clock In'; btn.className='clock-btn in-btn'; }
+    if (statusEl) statusEl.innerHTML='<span class="dot grey"></span> Clocked Out';
+    if (statusEl) statusEl.className='clock-status out';
+    if (myStatus) myStatus.innerHTML='<span class="pill pill-muted">Clocked Out</span>';
+    if (clockedSince) clockedSince.textContent='Not yet clocked in today';
+  }
+}
+
+function toggleClock() {
+  const att = getAtt();
+  const today = todayStr();
+  const now = new Date().toLocaleTimeString('en-AU',{hour:'2-digit',minute:'2-digit'});
+  const existIdx = att.findIndex(a=>a.staffId===currentUser.id && a.date===today && !a.out);
+  if (existIdx >= 0) {
+    att[existIdx].out = now;
+    const inTime = parseTime(att[existIdx].in);
+    const outTime = parseTime(now);
+    att[existIdx].hours = ((outTime - inTime) / 3600000).toFixed(2);
+    save(KEYS.ATT, att);
+    toast('Clocked out at '+now+' ✓','success');
+  } else {
+    att.push({ id:uid(), staffId:currentUser.id, date:today, in:now, out:null, break:30, hours:null });
+    save(KEYS.ATT, att);
+    toast('Clocked in at '+now+' ✓','success');
+  }
+  updateClockStatus();
+  renderDashboard();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// STAFF PAGES
+// ═══════════════════════════════════════════════════════════════════
+function renderDashboard() {
+  const att = getAtt();
+  const leave = getLeave();
+  const today = todayStr();
+  const myAtt = att.filter(a=>a.staffId===currentUser.id);
+
+  const weekStart = getWeekStart(new Date());
+  const weekHrs = myAtt.filter(a=>{
+    const d=new Date(a.date); return d>=weekStart && a.hours;
+  }).reduce((s,a)=>s+parseFloat(a.hours),0);
+  setEl('weekHours', weekHrs.toFixed(1)+'h');
+
+  const todayRec = myAtt.find(a=>a.date===today);
+  if (todayRec && todayRec.out) {
+    setEl('todayHours', todayRec.hours+'h');
+  } else if (todayRec && !todayRec.out) {
+    const diff = (new Date()-parseTime(todayRec.in))/3600000;
+    setEl('todayHours', diff.toFixed(1)+'h');
+  } else { setEl('todayHours','—'); }
+
+  const pLeave = leave.filter(l=>l.staffId===currentUser.id && l.status==='pending').length;
+  setEl('pendingLeave', pLeave);
+
+  const roster = getRoster();
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  let schedHtml = '';
+  for (let i=0;i<7;i++) {
+    const d = new Date(weekStart); d.setDate(d.getDate()+i);
+    const key = formatDate(d);
+    const shift = roster[key]?.[currentUser.id];
+    const isToday = key===today;
+    if (shift && shift.in) {
+      schedHtml += `<div class="timeline-item"><div class="tl-icon green">📅</div>
+        <div><div class="tl-label" style="${isToday?'color:var(--accent)':''}">${days[i]} ${d.getDate()}</div>
+        <div class="tl-sub">${shift.in} – ${shift.out} ${shift.break?'('+shift.break+'min break)':''}</div></div></div>`;
+    } else {
+      schedHtml += `<div class="timeline-item"><div class="tl-icon" style="background:rgba(107,112,128,.1)">🌙</div>
+        <div><div class="tl-label" style="color:var(--muted)">${days[i]} ${d.getDate()}</div>
+        <div class="tl-sub">Day off</div></div></div>`;
+    }
+  }
+  setEl('myScheduleList', schedHtml || '<div class="empty"><div class="empty-icon">📅</div><div class="empty-title">No schedule set</div></div>');
+  document.getElementById('greetName').textContent = currentUser.name.split(' ')[0];
+}
+
+function renderMyHours() {
+  const att = getAtt().filter(a=>a.staffId===currentUser.id).sort((a,b)=>b.date.localeCompare(a.date));
+  const now = new Date();
+  const weekStart = getWeekStart(now);
+  const monthStart = new Date(now.getFullYear(),now.getMonth(),1);
+
+  const calcHrs = (recs) => recs.reduce((s,a)=>s+(parseFloat(a.hours)||0),0);
+  const weekH = calcHrs(att.filter(a=>new Date(a.date)>=weekStart));
+  const monthH = calcHrs(att.filter(a=>new Date(a.date)>=monthStart));
+  const totalH = calcHrs(att);
+
+  setEl('mhWeek', fmtHours(weekH));
+  setEl('mhMonth', fmtHours(monthH));
+  setEl('mhTotal', fmtHours(totalH));
+
+  let html = '';
+  if (!att.length) {
+    html = '<div class="empty"><div class="empty-icon">⏱️</div><div class="empty-title">No records yet</div><p style="color:var(--muted);font-size:.85rem">Clock in to start tracking your hours</p></div>';
+  } else {
+    att.forEach(a=>{
+      const hrs = a.hours ? parseFloat(a.hours).toFixed(2)+' hrs' : (a.out ? '—' : '<span class="pill pill-green">Active</span>');
+      html += `<div class="timeline-item">
+        <div class="tl-icon ${a.out?'blue':'green'}">${a.out?'✅':'🟢'}</div>
+        <div><div class="tl-label">${formatDateDisplay(a.date)}</div>
+        <div class="tl-sub">In: ${a.in} ${a.out?'· Out: '+a.out:'· Still clocked in'} · Break: ${a.break||0}min</div></div>
+        <div class="tl-right"><div class="tl-time">${hrs}</div></div>
+      </div>`;
+    });
+  }
+  setEl('hoursLog', html);
+}
+
+function renderMySchedule() {
+  const roster = getRoster();
+  const weekStart = getWeekStart(new Date());
+  const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  let html = '<table><thead><tr><th>Day</th><th>Date</th><th>Shift</th><th>Break</th><th>Hours</th></tr></thead><tbody>';
+  for (let i=0;i<7;i++) {
+    const d = new Date(weekStart); d.setDate(d.getDate()+i);
+    const key = formatDate(d);
+    const shift = roster[key]?.[currentUser.id];
+    const isToday = key===todayStr();
+    html += `<tr style="${isToday?'background:rgba(79,142,247,.06)':''}">
+      <td><strong>${days[i]}</strong></td>
+      <td>${d.getDate()+'/'+String(d.getMonth()+1).padStart(2,'0')}</td>
+      ${shift&&shift.in
+        ? `<td><span class="pill pill-green">${shift.in} – ${shift.out}</span></td><td>${shift.break||0}min</td><td>${calcShiftHours(shift.in,shift.out,shift.break||0).toFixed(1)}h</td>`
+        : `<td><span class="pill pill-muted">Day Off</span></td><td>—</td><td>—</td>`
+      }
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  setEl('scheduleTable', html);
+}
+
+function renderTimeOff() {
+  const leave = getLeave().filter(l=>l.staffId===currentUser.id).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt));
+  let html = '';
+  if (!leave.length) {
+    html = '<div class="empty"><div class="empty-icon">🏖️</div><div class="empty-title">No requests yet</div></div>';
+  } else {
+    leave.forEach(l=>{
+      const pillClass = l.status==='approved'?'pill-green':l.status==='denied'?'pill-red':'pill-amber';
+      html += `<div style="padding:14px;border-bottom:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>${l.type}</strong> <span class="pill ${pillClass}" style="margin-left:8px">${l.status}</span></div>
+          <div style="font-size:.8rem;color:var(--muted)">${l.fromDate} – ${l.toDate}</div>
+        </div>
+        ${l.reason?`<div style="font-size:.8rem;color:var(--muted);margin-top:4px">${l.reason}</div>`:''}
+        ${l.managerNote?`<div style="font-size:.8rem;color:var(--accent);margin-top:4px">Manager: ${l.managerNote}</div>`:''}
+      </div>`;
+    });
+  }
+  setEl('myLeaveList', html);
+  const fd = document.getElementById('toFromDate');
+  if (fd && !fd.value) fd.value = todayStr();
+  const td = document.getElementById('toToDate');
+  if (td && !td.value) td.value = todayStr();
+}
+
+function submitTimeOff() {
+  const from = document.getElementById('toFromDate').value;
+  const to = document.getElementById('toToDate').value;
+  const type = document.getElementById('toType').value;
+  const reason = document.getElementById('toReason').value;
+  if (!from || !to) { toast('Please select dates','error'); return; }
+  if (to < from) { toast('End date must be after start date','error'); return; }
+  const leave = getLeave();
+  leave.push({ id:uid(), staffId:currentUser.id, staffName:currentUser.name, type, fromDate:from, toDate:to, reason, status:'pending', submittedAt:new Date().toISOString(), managerNote:'' });
+  save(KEYS.LEAVE, leave);
+  document.getElementById('toReason').value='';
+  toast('Request submitted ✓','success');
+  renderTimeOff();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MANAGER PAGES
+// ═══════════════════════════════════════════════════════════════════
+function renderMgrDashboard() {
+  const att = getAtt();
+  const staff = getStaff().filter(s=>s.active);
+  const leave = getLeave();
+  const today = todayStr();
+
+  const clockedIn = att.filter(a=>a.date===today&&!a.out).length;
+  const pendingLeave = leave.filter(l=>l.status==='pending').length;
+  const weekStart = getWeekStart(new Date());
+  const weekHrs = att.filter(a=>new Date(a.date)>=weekStart&&a.hours).reduce((s,a)=>s+parseFloat(a.hours),0);
+
+  setEl('mgrClockedIn', clockedIn);
+  setEl('mgrTotalStaff', staff.length);
+  setEl('mgrPendingLeave', pendingLeave);
+  setEl('mgrWeekHrs', weekHrs.toFixed(0));
+
+  let html = '';
+  staff.forEach(s=>{
+    const rec = att.find(a=>a.staffId===s.id&&a.date===today);
+    const status = rec ? (rec.out?'Clocked Out':'Clocked In') : 'Absent';
+    const pill = rec ? (rec.out?'pill-blue':'pill-green') : 'pill-muted';
+    const inTime = rec ? rec.in : '—';
+    let hrs = '—';
+    if (rec&&rec.out) hrs = parseFloat(rec.hours).toFixed(2)+'h';
+    else if (rec&&!rec.out) hrs = ((new Date()-parseTime(rec.in))/3600000).toFixed(1)+'h (live)';
+    html += `<tr><td><strong>${s.name}</strong></td><td>${s.role}</td>
+      <td><span class="pill ${pill}">${status}</span></td>
+      <td style="font-family:'JetBrains Mono';font-size:.8rem">${inTime}</td>
+      <td style="font-family:'JetBrains Mono';font-size:.8rem">${hrs}</td></tr>`;
+  });
+  setEl('liveAttendance', html || '<tr><td colspan="5"><div class="empty">No staff found</div></td></tr>');
+}
+
+function renderAttendance() {
+  const att = getAtt();
+  const staff = getStaff();
+  const filterStaff = document.getElementById('attStaffFilter')?.value;
+  const filterWeek = document.getElementById('attWeekFilter')?.value;
+
+  const sel = document.getElementById('attStaffFilter');
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">All Staff</option>';
+    staff.forEach(s=>{ const o=document.createElement('option');o.value=s.id;o.textContent=s.name;sel.appendChild(o); });
+    sel.value = cur;
+  }
+
+  let records = [...att];
+  if (filterStaff) records = records.filter(a=>a.staffId===filterStaff);
+  if (filterWeek) {
+    const ws = weekStartFromISO(filterWeek);
+    const we = new Date(ws); we.setDate(we.getDate()+6);
+    records = records.filter(a=>{ const d=new Date(a.date); return d>=ws&&d<=we; });
+  }
+  records.sort((a,b)=>b.date.localeCompare(a.date)||b.in.localeCompare(a.in));
+
+  const sMap = Object.fromEntries(staff.map(s=>[s.id,s]));
+  let html = '';
+  records.forEach(r=>{
+    const s = sMap[r.staffId]||{name:'Unknown',role:''};
+    const hrs = r.hours ? parseFloat(r.hours).toFixed(2) : (r.out?'—':'<span class="pill pill-green" style="font-size:.7rem">Live</span>');
+    html += `<tr>
+      <td><strong>${s.name}</strong><div style="font-size:.75rem;color:var(--muted)">${s.role}</div></td>
+      <td>${formatDateDisplay(r.date)}</td>
+      <td style="font-family:'JetBrains Mono';font-size:.85rem">${r.in}</td>
+      <td style="font-family:'JetBrains Mono';font-size:.85rem">${r.out||'—'}</td>
+      <td>${r.break||0}min</td>
+      <td style="font-family:'JetBrains Mono'">${hrs}</td>
+      <td><button class="btn btn-ghost btn-sm" onclick="openEditAtt('${r.id}')">Edit</button></td>
+    </tr>`;
+  });
+  setEl('attTable', html || '<tr><td colspan="7"><div class="empty"><div class="empty-icon">📋</div><div class="empty-title">No records found</div></div></td></tr>');
+}
+
+let _editAttId = null;
+function openEditAtt(id) {
+  const att = getAtt();
+  const r = att.find(a=>a.id===id);
+  if (!r) return;
+  _editAttId = id;
+  document.getElementById('eaClockIn').value = r.in || '';
+  document.getElementById('eaClockOut').value = r.out || '';
+  document.getElementById('eaBreak').value = r.break || 0;
+  openModal('editAttModal');
+}
+
+function saveAttRecord() {
+  const att = getAtt();
+  const idx = att.findIndex(a=>a.id===_editAttId);
+  if (idx<0) return;
+  const ci = document.getElementById('eaClockIn').value;
+  const co = document.getElementById('eaClockOut').value;
+  const brk = parseInt(document.getElementById('eaBreak').value)||0;
+  att[idx].in = ci;
+  att[idx].out = co || null;
+  att[idx].break = brk;
+  if (ci && co) {
+    const inT = parseTime2(ci); const outT = parseTime2(co);
+    att[idx].hours = ((outT-inT)/3600000 - brk/60).toFixed(2);
+  }
+  save(KEYS.ATT, att);
+  closeModal('editAttModal');
+  toast('Record updated ✓','success');
+  renderAttendance();
+}
+
+function deleteAttRecord() {
+  if (!confirm('Delete this attendance record?')) return;
+  const att = getAtt().filter(a=>a.id!==_editAttId);
+  save(KEYS.ATT, att);
+  closeModal('editAttModal');
+  toast('Record deleted','success');
+  renderAttendance();
+}
+
+function renderRoster() {
+  const roster = getRoster();
+  const staff = getStaff().filter(s=>s.active);
+  const weekVal = document.getElementById('rosterWeek')?.value;
+  let weekStart;
+  if (weekVal) weekStart = weekStartFromISO(weekVal);
+  else weekStart = getWeekStart(new Date());
+
+  const wInput = document.getElementById('rosterWeek');
+  if (wInput && !wInput.value) wInput.value = toWeekInputVal(weekStart);
+
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  let html = '';
+
+  html += '<div class="rg-head">Employee</div>';
+  for (let i=0;i<7;i++) {
+    const d=new Date(weekStart);d.setDate(d.getDate()+i);
+    html += `<div class="rg-head">${days[i]}<br><span style="font-weight:400">${d.getDate()}/${d.getMonth()+1}</span></div>`;
+  }
+
+  staff.forEach(s=>{
+    html += `<div class="rg-name">${s.name}<div style="font-size:.7rem;color:var(--muted)">${s.role}</div></div>`;
+    for (let i=0;i<7;i++) {
+      const d=new Date(weekStart);d.setDate(d.getDate()+i);
+      const key=formatDate(d);
+      const shift=roster[key]?.[s.id];
+      if (shift&&shift.in) {
+        html += `<div class="rg-cell" onclick="openShiftModal('${s.id}','${key}','${s.name}')">
+          <div class="rg-shift">${shift.in}–${shift.out}</div>
+          <div class="rg-break">${shift.break||0}min brk</div>
+        </div>`;
+      } else {
+        html += `<div class="rg-cell off" onclick="openShiftModal('${s.id}','${key}','${s.name}')">
+          <div style="color:var(--border);font-size:1.2rem">+</div>
+        </div>`;
+      }
+    }
+  });
+
+  setEl('rosterGrid', html);
+}
+
+let _shiftStaffId=null,_shiftDate=null;
+function openShiftModal(staffId, date, name) {
+  _shiftStaffId=staffId; _shiftDate=date;
+  const roster = getRoster();
+  const shift = roster[date]?.[staffId]||{};
+  document.getElementById('shiftModalBody').innerHTML = `
+    <div style="margin-bottom:12px;color:var(--muted);font-size:.85rem">${name} · ${formatDateDisplay(date)}</div>
+    <div class="form-row">
+      <div class="field"><div class="field-label">Check In</div><input type="time" class="input" id="smIn" value="${shift.in||'09:00'}"></div>
+      <div class="field"><div class="field-label">Check Out</div><input type="time" class="input" id="smOut" value="${shift.out||'17:00'}"></div>
+    </div>
+    <div class="field"><div class="field-label">Break (minutes)</div><input type="number" class="input" id="smBreak" value="${shift.break||30}" min="0"></div>
+    <div class="field"><div class="field-label">Shift Type</div>
+      <select class="input" id="smType">
+        <option ${shift.type==='scheduled'||!shift.type?'selected':''}>scheduled</option>
+        <option ${shift.type==='off'?'selected':''}>off</option>
+      </select>
+    </div>
+    ${shift.in?`<button class="btn btn-red btn-sm" onclick="clearShift()" style="margin-top:4px">Remove Shift</button>`:''}
+  `;
+  openModal('shiftModal');
+}
+
+function clearShift() {
+  const roster=getRoster();
+  if (roster[_shiftDate]) delete roster[_shiftDate][_shiftStaffId];
+  save(KEYS.ROSTER,roster);
+  closeModal('shiftModal');
+  toast('Shift removed','success');
+  renderRoster();
+}
+
+function saveShift() {
+  const ci=document.getElementById('smIn').value;
+  const co=document.getElementById('smOut').value;
+  const brk=parseInt(document.getElementById('smBreak').value)||0;
+  const type=document.getElementById('smType').value;
+  const roster=getRoster();
+  if (!roster[_shiftDate]) roster[_shiftDate]={};
+  roster[_shiftDate][_shiftStaffId]={in:ci,out:co,break:brk,type};
+  save(KEYS.ROSTER,roster);
+  closeModal('shiftModal');
+  toast('Shift saved ✓','success');
+  renderRoster();
+}
+
+let _leaveFilter='pending';
+function renderLeave() {
+  let leave = getLeave();
+  if (_leaveFilter!=='all') leave=leave.filter(l=>l.status===_leaveFilter);
+  leave.sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt));
+
+  const filterBtns = ['all','pending','approved','denied'];
+  filterBtns.forEach(f=>{
+    const btn=document.getElementById('leaveTab'+f.charAt(0).toUpperCase()+f.slice(1));
+    if(btn) btn.className='btn '+(_leaveFilter===f?'btn-accent':'btn-ghost');
+  });
+
+  let html='';
+  leave.forEach(l=>{
+    const pill=l.status==='approved'?'pill-green':l.status==='denied'?'pill-red':'pill-amber';
+    html+=`<tr>
+      <td><strong>${l.staffName}</strong></td>
+      <td>${l.type}</td>
+      <td>${l.fromDate}</td>
+      <td>${l.toDate}</td>
+      <td style="font-size:.8rem;color:var(--muted)">${l.reason||'—'}</td>
+      <td><span class="pill ${pill}">${l.status}</span></td>
+      <td style="display:flex;gap:6px">
+        ${l.status==='pending'?`
+          <button class="btn btn-green btn-sm" onclick="actLeave('${l.id}','approved')">✓</button>
+          <button class="btn btn-red btn-sm" onclick="actLeave('${l.id}','denied')">✕</button>
+        `:`<button class="btn btn-ghost btn-sm" onclick="actLeave('${l.id}','pending')">↩</button>`}
+      </td>
+    </tr>`;
+  });
+  setEl('leaveTable', html||'<tr><td colspan="7"><div class="empty"><div class="empty-icon">📋</div><div class="empty-title">No requests</div></div></td></tr>');
+}
+
+function filterLeave(f) { _leaveFilter=f; renderLeave(); }
+
+function actLeave(id, status) {
+  const leave=getLeave();
+  const idx=leave.findIndex(l=>l.id===id);
+  if (idx<0) return;
+  leave[idx].status=status;
+  save(KEYS.LEAVE,leave);
+  toast(status==='approved'?'Leave approved ✓':'Leave '+status,'success');
+  renderLeave();
+  renderMgrDashboard();
+}
+
+function renderStaffTable() {
+  const staff=getStaff();
+  let html='';
+  staff.forEach(s=>{
+    html+=`<tr>
+      <td><strong>${s.name}</strong></td>
+      <td>${s.role}</td>
+      <td><span class="pill pill-muted" style="font-family:'JetBrains Mono'">••••</span></td>
+      <td><span class="pill ${s.active?'pill-green':'pill-muted'}">${s.active?'Active':'Inactive'}</span></td>
+      <td style="display:flex;gap:6px">
+        <button class="btn btn-ghost btn-sm" onclick="openEditStaff('${s.id}')">Edit</button>
+        <button class="btn btn-ghost btn-sm" onclick="toggleStaffStatus('${s.id}')">${s.active?'Deactivate':'Activate'}</button>
+      </td>
+    </tr>`;
+  });
+  setEl('staffTable',html);
+}
+
+let _editStaffId=null;
+function openAddStaffModal() {
+  _editStaffId=null;
+  document.getElementById('staffModalTitle').textContent='Add Employee';
+  document.getElementById('smName').value='';
+  document.getElementById('smRole').value='';
+  document.getElementById('smPin').value='';
+  openModal('staffModal');
+}
+
+function openEditStaff(id) {
+  _editStaffId=id;
+  const s=getStaff().find(s=>s.id===id);
+  if(!s) return;
+  document.getElementById('staffModalTitle').textContent='Edit Employee';
+  document.getElementById('smName').value=s.name;
+  document.getElementById('smRole').value=s.role;
+  document.getElementById('smPin').value=s.pin;
+  openModal('staffModal');
+}
+
+function saveStaff() {
+  const name=document.getElementById('smName').value.trim();
+  const role=document.getElementById('smRole').value.trim();
+  const pin=document.getElementById('smPin').value.trim();
+  if(!name||!role) { toast('Name and role required','error'); return; }
+  if(pin&&pin.length!==4) { toast('PIN must be 4 digits','error'); return; }
+  const staff=getStaff();
+  if(_editStaffId) {
+    const idx=staff.findIndex(s=>s.id===_editStaffId);
+    if(idx>=0) { staff[idx].name=name; staff[idx].role=role; if(pin) staff[idx].pin=pin; }
+  } else {
+    staff.push({id:uid(),name,role,pin:pin||'1234',active:true});
+  }
+  save(KEYS.STAFF,staff);
+  closeModal('staffModal');
+  toast('Saved ✓','success');
+  renderStaffTable();
+  populateStaffSelect();
+}
+
+function toggleStaffStatus(id) {
+  const staff=getStaff();
+  const idx=staff.findIndex(s=>s.id===id);
+  if(idx>=0) staff[idx].active=!staff[idx].active;
+  save(KEYS.STAFF,staff);
+  renderStaffTable();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EXPORT CSV
+// ═══════════════════════════════════════════════════════════════════
+function exportCSV() {
+  const att=getAtt();
+  const staff=getStaff();
+  const sMap=Object.fromEntries(staff.map(s=>[s.id,s]));
+  let csv='Employee,Role,Date,Clock In,Clock Out,Break (min),Hours\n';
+  att.sort((a,b)=>b.date.localeCompare(a.date)).forEach(r=>{
+    const s=sMap[r.staffId]||{name:'Unknown',role:''};
+    csv+=`"${s.name}","${s.role}","${r.date}","${r.in}","${r.out||''}","${r.break||0}","${r.hours||''}"\n`;
+  });
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='attendance_export.csv';
+  a.click();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MODALS & TOAST
+// ═══════════════════════════════════════════════════════════════════
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); }));
+
+function toast(msg, type='success') {
+  const tc=document.getElementById('toastContainer');
+  const el=document.createElement('div');
+  el.className='toast '+type;
+  el.innerHTML=`<span>${type==='success'?'✅':'⚠️'}</span><span>${msg}</span>`;
+  tc.appendChild(el);
+  setTimeout(()=>el.remove(),3500);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════
+function uid() { return Date.now().toString(36)+Math.random().toString(36).substr(2,5); }
+function todayStr() { return formatDate(new Date()); }
+function formatDate(d) { return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function formatDateDisplay(s) { const d=new Date(s+'T00:00:00'); return d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'}); }
+function setEl(id,html) { const el=document.getElementById(id); if(el) el.innerHTML=html; }
+function fmtHours(h) { const hr=Math.floor(h),mn=Math.round((h-hr)*60); return hr+'h '+mn+'m'; }
+
+function getWeekStart(d) {
+  const dt=new Date(d); dt.setHours(0,0,0,0);
+  const day=dt.getDay(); const diff=day===0?-6:1-day;
+  dt.setDate(dt.getDate()+diff); return dt;
+}
+function weekStartFromISO(weekStr) {
+  const [y,w]=weekStr.split('-W').map(Number);
+  const jan4=new Date(y,0,4);
+  const jan4Day=jan4.getDay()||7;
+  const weekStart=new Date(jan4);
+  weekStart.setDate(jan4.getDate()-jan4Day+1+(w-1)*7);
+  return weekStart;
+}
+function toWeekInputVal(d) {
+  const jan4=new Date(d.getFullYear(),0,4);
+  const jan4Day=jan4.getDay()||7;
+  const weekNum=Math.ceil(((d-jan4)/86400000+jan4Day)/7);
+  return d.getFullYear()+'-W'+String(weekNum).padStart(2,'0');
+}
+function parseTime(t) {
+  const [h,m]=t.split(':').map(Number); const d=new Date(); d.setHours(h,m,0,0); return d;
+}
+function parseTime2(t) {
+  const [h,m]=t.split(':').map(Number); const d=new Date(); d.setHours(h,m,0,0); return d;
+}
+function calcShiftHours(ci,co,brk) {
+  const inT=parseTime(ci), outT=parseTime(co);
+  return (outT-inT)/3600000 - brk/60;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════
+initData();
+populateStaffSelect();
+
+const today=new Date();
+const ws=getWeekStart(today);
+const wv=toWeekInputVal(ws);
+const rw=document.getElementById('rosterWeek');
+if(rw) rw.value=wv;
+const aw=document.getElementById('attWeekFilter');
+if(aw) aw.value=wv;
+</script>
+</body>
+</html>
